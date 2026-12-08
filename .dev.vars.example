@@ -1,0 +1,4 @@
+# Biến môi trường cục bộ khi chạy `npm run dev` (Wrangler). Không commit file thật `.dev.vars` lên Git!
+# Tùy chọn: Nếu gắn GEMINI_API_KEY ở đây (hoặc trên Cloudflare Pages Environment Variables),
+# người dùng mở web có thể dùng AI ngay mà không cần tự nhập API Key.
+GEMINI_API_KEY=

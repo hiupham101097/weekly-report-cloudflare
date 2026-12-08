@@ -1,0 +1,11 @@
+name = "weekly-report-assistant"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = "public"
+
+# TÙY CHỌN: Nếu muốn bật đồng bộ dữ liệu giữa Mac & Điện thoại qua Cloudflare KV:
+# 1. Tạo KV namespace trên Cloudflare Dashboard (hoặc: npx wrangler kv namespace create REPORT_KV)
+# 2. Bỏ comment 3 dòng dưới đây và dán id của KV namespace vào (hoặc gắn trực tiếp trên Cloudflare Pages Dashboard -> Settings -> Bindings)
+#
+# [[kv_namespaces]]
+# binding = "REPORT_KV"
+# id = "YOUR_KV_NAMESPACE_ID"

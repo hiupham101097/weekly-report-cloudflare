@@ -1,0 +1,10 @@
+{
+  "name": "weekly-report-cloudflare",
+  "version": "1.0.0",
+  "description": "Trợ lý Báo cáo Tuần & Phản hồi Nhanh cho Sếp — Phiên bản chuẩn Cloudflare Pages (PWA + Pages Functions + optional KV Sync + GitHub/GitLab API).",
+  "type": "module",
+  "scripts": {
+    "dev": "npx wrangler pages dev public",
+    "deploy": "npx wrangler pages deploy public"
+  }
+}

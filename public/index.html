@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#2563eb" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Báo cáo" />
+  <title>Trợ lý Báo cáo & Trả lời Sếp</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <img src="/icon.svg" alt="" class="brand-icon" />
+        <div>
+          <h1 class="brand-title">Báo cáo &amp; Trả lời Sếp</h1>
+          <p class="brand-sub" id="cloudStatusText">Đang khởi tạo...</p>
+        </div>
+      </div>
+      <button type="button" class="api-pill" id="apiStatusBtn" title="Cấu hình Gemini API Key & Đồng bộ">
+        <span class="dot" id="apiStatusDot"></span>
+        <span id="apiStatusLabel">API Key</span>
+      </button>
+    </header>
+
+    <main class="main-content">
+      <!-- TAB 1: TRẢ LỜI NHANH SẾP HỎI -->
+      <section class="tab-panel active" id="tab-quick">
+        <div class="card">
+          <div class="card-header">
+            <h2>⚡ Sếp vừa hỏi gì?</h2>
+            <span class="badge badge-soft">Phản hồi nhanh</span>
+          </div>
+          <p class="hint-text">
+            Dán hoặc gõ ngắn câu sếp nhắn (VD: <em>"Việc ABC tới đâu rồi em"</em>), hệ thống sẽ ghép ghi chú + commit Git mới nhất để soạn câu <strong>"Dạ anh..."</strong>.
+          </p>
+
+          <textarea
+            id="bossQuestionInput"
+            class="textarea"
+            rows="2"
+            placeholder="VD: Việc báo cáo thuế FizaHUB tới đâu rồi em?"
+          ></textarea>
+
+          <div class="inline-row wrap mt-12">
+            <label class="field-inline">
+              <span>Dự án:</span>
+              <select id="quickProjectSelect" class="select">
+                <option value="auto">✨ Tự nhận diện</option>
+              </select>
+            </label>
+            <div class="pill-group" id="quickModifierGroup">
+              <button type="button" class="chip active" data-mod="normal">Vừa đủ</button>
+              <button type="button" class="chip" data-mod="short">Ngắn gọn</button>
+              <button type="button" class="chip" data-mod="detailed">Chi tiết</button>
+              <button type="button" class="chip" data-mod="eta">Kèm hẹn giờ</button>
+            </div>
+          </div>
+
+          <button type="button" class="btn btn-primary btn-block mt-14" id="btnGenQuickReply">
+            ⚡ Tạo câu trả lời ngay
+          </button>
+        </div>
+
+        <div class="card hidden" id="quickResultCard">
+          <div class="card-header">
+            <h2>💬 Tin nhắn phản hồi (sửa trực tiếp)</h2>
+            <span class="badge" id="quickResultModeBadge">AI</span>
+          </div>
+
+          <div class="alert alert-warn hidden" id="quickFallbackNotice"></div>
+
+          <textarea
+            id="quickReplyOutput"
+            class="textarea textarea-reply"
+            rows="4"
+            placeholder="Dạ anh..."
+          ></textarea>
+
+          <div class="action-grid mt-12">
+            <button type="button" class="btn btn-primary" id="btnCopyQuickReply">
+              📋 Copy gửi ngay
+            </button>
+            <button type="button" class="btn btn-secondary" id="btnSaveQuickToNote">
+              📝 Lưu vào note dự án
+            </button>
+            <button type="button" class="btn btn-ghost hidden" id="btnCopyQuickPrompt">
+              🤖 Copy prompt AI
+            </button>
+          </div>
+
+          <details class="details-box mt-12 hidden" id="quickHighlightsBox">
+            <summary>🔍 Đối chiếu từ Git / Source Code</summary>
+            <ul class="bullet-list" id="quickHighlightsList"></ul>
+          </details>
+        </div>
+
+        <div class="card hidden" id="recentQuickRepliesCard">
+          <div class="card-header">
+            <h3>Gần đây</h3>
+          </div>
+          <div id="recentQuickRepliesList" class="history-compact"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: BÁO CÁO TUẦN -->
+      <section class="tab-panel" id="tab-weekly">
+        <div class="card">
+          <div class="card-header">
+            <h2>📋 Tổng hợp báo cáo tuần</h2>
+          </div>
+          <p class="hint-text">
+            Chọn các dự án muốn gộp vào tin nhắn tuần này. Hệ thống sẽ đối chiếu ghi chú của bạn, commit Git và báo cáo tuần trước.
+          </p>
+
+          <div class="project-chips" id="weeklyProjectChips"></div>
+
+          <div class="form-grid mt-12">
+            <label class="field">
+              <span>Quét commit từ ngày</span>
+              <input type="date" id="weeklySinceDate" class="input" />
+            </label>
+            <label class="field">
+              <span>Ghi chú thêm cho tuần này (tùy chọn)</span>
+              <input
+                type="text"
+                id="weeklyExtraContext"
+                class="input"
+                placeholder="VD: Cuối tuần này em xin phép nghỉ chiều T7..."
+              />
+            </label>
+          </div>
+
+          <button type="button" class="btn btn-primary btn-block mt-14" id="btnGenWeeklyReport">
+            ✨ Tổng hợp báo cáo tuần
+          </button>
+        </div>
+
+        <div class="card hidden" id="weeklyResultCard">
+          <div class="card-header">
+            <h2>📨 Tin nhắn báo cáo (sửa &amp; forward)</h2>
+            <span class="badge" id="weeklyModeBadge">AI</span>
+          </div>
+
+          <div class="alert alert-warn hidden" id="weeklyFallbackNotice"></div>
+
+          <textarea
+            id="weeklyReportOutput"
+            class="textarea textarea-reply"
+            rows="6"
+          ></textarea>
+
+          <div class="action-grid mt-12">
+            <button type="button" class="btn btn-primary" id="btnCopyWeeklyReport">
+              📋 Copy forward ngay
+            </button>
+            <button type="button" class="btn btn-success" id="btnFinalizeWeekly">
+              ✅ Chốt &amp; Lưu tuần này
+            </button>
+            <button type="button" class="btn btn-ghost hidden" id="btnCopyWeeklyPrompt">
+              🤖 Copy prompt AI
+            </button>
+          </div>
+          <p class="tiny-hint mt-8">
+            Khi bấm <strong>Chốt &amp; Lưu tuần này</strong>: các task <em>Đã xong</em> sẽ được lưu lịch sử (không lặp tuần sau), các task <em>Đang làm / Đang chờ</em> sẽ tự giữ lại cho tuần kế tiếp.
+          </p>
+
+          <details class="details-box mt-12 hidden" id="weeklyMissingBox">
+            <summary>💡 Phát hiện thêm từ Git (có thể bạn quên note)</summary>
+            <ul class="bullet-list" id="weeklyMissingList"></ul>
+          </details>
+
+          <details class="details-box mt-8 hidden" id="weeklyHighlightsBox">
+            <summary>🔍 Chi tiết Git đã quét</summary>
+            <ul class="bullet-list" id="weeklyHighlightsList"></ul>
+          </details>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>🗂 Lịch sử các tuần đã chốt</h3>
+          </div>
+          <div id="weeklyHistoryList" class="history-list">
+            <p class="empty-text">Chưa có báo cáo tuần nào được lưu.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: DỰ ÁN & NOTE -->
+      <section class="tab-panel" id="tab-projects">
+        <div class="section-toolbar">
+          <div>
+            <h2>📁 Dự án &amp; Ghi chú Task</h2>
+            <p class="hint-text">Tự lưu ngay, đặt tên dự án tùy ý, gắn repo GitHub/GitLab hoặc dán git log.</p>
+          </div>
+          <button type="button" class="btn btn-primary" id="btnOpenAddProject">
+            + Thêm dự án
+          </button>
+        </div>
+
+        <div id="projectsList" class="projects-stack"></div>
+      </section>
+
+      <!-- TAB 4: CÀI ĐẶT -->
+      <section class="tab-panel" id="tab-settings">
+        <div class="card">
+          <div class="card-header">
+            <h2>🔑 Gemini API Key &amp; Model</h2>
+            <span class="badge" id="settingsApiKeyBadge">Chưa cấu hình</span>
+          </div>
+          <p class="hint-text" id="apiKeyHelpIntro">
+            Key chỉ lưu trong trình duyệt của bạn (không chia sẻ với người khác). Lấy key miễn phí trong 30 giây tại
+            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a>.
+          </p>
+
+          <div class="field mt-10">
+            <label for="apiKeyInput">Gemini API Key (để trống nếu server đã gắn sẵn)</label>
+            <div class="input-row">
+              <input
+                type="password"
+                id="apiKeyInput"
+                class="input"
+                placeholder="Dán mã AIza... vào đây"
+                autocomplete="off"
+              />
+              <button type="button" class="btn btn-primary" id="btnTestAndSaveKey">
+                Kiểm tra &amp; Lưu
+              </button>
+            </div>
+            <div class="tiny-hint mt-6" id="apiKeyStatusDetail"></div>
+          </div>
+
+          <div class="form-grid mt-12">
+            <label class="field">
+              <span>Model Gemini (chọn sẽ tự lưu ngay)</span>
+              <div class="input-row">
+                <select id="geminiModelSelect" class="select">
+                  <option value="gemini-4-hydrogen">Gemini 4 Hydrogen — Nhanh, mới nhất</option>
+                  <option value="gemini-4-neon">Gemini 4 Neon — Rất mạnh &amp; nhanh</option>
+                  <option value="gemini-4-carbon">Gemini 4 Carbon — Mạnh nhất</option>
+                  <option value="gemini-3.8-flash">Gemini 3.8 Flash — Rất nhanh &amp; thông minh</option>
+                  <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
+                </select>
+                <button type="button" class="btn btn-secondary btn-sm" id="btnRefreshModels" title="Tải danh sách model mới nhất">
+                  🔄
+                </button>
+              </div>
+            </label>
+            <label class="field">
+              <span>Tác giả Git mặc định (email hoặc tên)</span>
+              <input
+                type="text"
+                id="defaultGitAuthorInput"
+                class="input"
+                placeholder="VD: tenban@company.com"
+              />
+            </label>
+          </div>
+
+          <label class="checkbox-row mt-12">
+            <input type="checkbox" id="filterByMyGitAuthorCheckbox" />
+            <span>Chỉ lấy commit của riêng tôi (bỏ tick nếu muốn lấy cả team)</span>
+          </label>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>🔐 Token GitHub / GitLab (tùy chọn cho Repo Private)</h2>
+          </div>
+          <p class="hint-text">
+            Chỉ cần nhập nếu muốn tự động lấy commit từ repo private trên GitHub hoặc GitLab công ty. Token chỉ lưu cục bộ trên trình duyệt của bạn, không đồng bộ lên cloud.
+          </p>
+          <div class="form-grid">
+            <label class="field">
+              <span>GitHub Personal Access Token</span>
+              <input type="password" id="githubTokenInput" class="input" placeholder="ghp_... hoặc github_pat_..." autocomplete="off" />
+            </label>
+            <label class="field">
+              <span>GitLab Private Token</span>
+              <input type="password" id="gitlabTokenInput" class="input" placeholder="glpat-..." autocomplete="off" />
+            </label>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm mt-10" id="btnSaveGitTokens">
+            💾 Lưu Git Tokens trên thiết bị này
+          </button>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>☁️ Đồng bộ đa thiết bị &amp; Sao lưu JSON</h2>
+            <span class="badge badge-soft" id="kvStatusBadge">Kiểm tra...</span>
+          </div>
+
+          <div id="kvSyncSection" class="hidden">
+            <p class="hint-text">
+              Server đã bật <strong>Cloudflare KV</strong>! Nhập cùng một <strong>Mã đồng bộ cá nhân</strong> trên máy tính và điện thoại để tự động đồng bộ danh sách dự án, task và lịch sử báo cáo.
+            </p>
+            <div class="input-row">
+              <input type="password" id="syncCodeInput" class="input" placeholder="Đặt mã bí mật riêng (VD: tenban-2026)" autocomplete="off" />
+              <button type="button" class="btn btn-primary btn-sm" id="btnPullCloud">⬇️ Tải về</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btnPushCloud">⬆️ Đẩy lên</button>
+            </div>
+            <p class="tiny-hint mt-6" id="kvSyncMeta"></p>
+          </div>
+
+          <div id="kvDisabledNote" class="hint-text">
+            Hiện đang lưu trực tiếp trên trình duyệt (không cần cấu hình database). Bạn có thể xuất/nhập file JSON bên dưới để chuyển giữa máy tính và điện thoại, hoặc nhờ đồng nghiệp gắn binding <code>REPORT_KV</code> trên Cloudflare Pages để đồng bộ tự động.
+          </div>
+
+          <div class="inline-row wrap mt-10">
+            <button type="button" class="btn btn-secondary btn-sm" id="btnExportJson">
+              ⬇️ Xuất file JSON sao lưu
+            </button>
+            <label class="btn btn-ghost btn-sm" style="cursor:pointer;">
+              ⬆️ Nhập file JSON
+              <input type="file" id="importJsonInput" accept="application/json" class="hidden" />
+            </label>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>✍️ Văn phong &amp; Mẫu tin nhắn</h2>
+          </div>
+
+          <label class="field">
+            <span>Lời mở đầu mặc định</span>
+            <input type="text" id="greetingInput" class="input" placeholder="Dạ anh" />
+          </label>
+
+          <label class="field mt-12">
+            <span>Quy tắc văn phong</span>
+            <textarea id="styleRulesInput" class="textarea" rows="3"></textarea>
+          </label>
+
+          <label class="field mt-12">
+            <span>Tin nhắn mẫu thật của bạn (AI sẽ học đúng giọng văn này)</span>
+            <textarea id="sampleMessageInput" class="textarea" rows="5"></textarea>
+          </label>
+
+          <button type="button" class="btn btn-primary btn-block mt-14" id="btnSaveSettings">
+            💾 Lưu cài đặt văn phong
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- BOTTOM NAVIGATION -->
+    <nav class="bottom-nav" aria-label="Điều hướng chính">
+      <button type="button" class="nav-btn active" data-tab="quick">
+        <span class="nav-icon">⚡</span>
+        <span>Trả lời sếp</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="weekly">
+        <span class="nav-icon">📋</span>
+        <span>Báo cáo tuần</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="projects">
+        <span class="nav-icon">📁</span>
+        <span>Dự án</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="settings">
+        <span class="nav-icon">⚙️</span>
+        <span>Cài đặt</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- MODAL: THÊM / SỬA DỰ ÁN -->
+  <div class="modal-backdrop hidden" id="projectModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="projectModalTitle">Thêm dự án mới</h3>
+        <button type="button" class="icon-btn" id="btnCloseProjectModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="editProjectId" />
+
+        <label class="field">
+          <span>Tên hiển thị khi báo cáo *</span>
+          <input
+            type="text"
+            id="projectDisplayNameInput"
+            class="input"
+            placeholder="VD: eMed, FizaHUB, VNetrip..."
+          />
+        </label>
+
+        <label class="field mt-12">
+          <span>Từ khóa / Tên gọi tắt (cách nhau bằng dấu phẩy)</span>
+          <input
+            type="text"
+            id="projectAliasesInput"
+            class="input"
+            placeholder="VD: thuế, fiza, hub (để nhận diện khi sếp hỏi tắt)"
+          />
+        </label>
+
+        <div class="field mt-12">
+          <span>Gắn Repo GitHub / GitLab (tùy chọn — hỗ trợ nhiều repo)</span>
+          <div id="projectReposList" class="folder-list mt-6"></div>
+          <div class="form-grid mt-8">
+            <select id="repoProviderSelect" class="select">
+              <option value="github">GitHub</option>
+              <option value="gitlab">GitLab (gitlab.com hoặc nội bộ)</option>
+            </select>
+            <input
+              type="text"
+              id="repoSlugInput"
+              class="input"
+              placeholder="owner/repo hoặc https://git.congty.vn/nhom/duan"
+            />
+          </div>
+          <div class="input-row mt-8">
+            <input
+              type="text"
+              id="repoBranchInput"
+              class="input"
+              placeholder="Nhánh (để trống = nhánh mặc định)"
+            />
+            <button type="button" class="btn btn-secondary btn-sm" id="btnAddRepo">
+              + Thêm repo
+            </button>
+          </div>
+        </div>
+
+        <label class="field mt-12">
+          <span>Hoặc dán nhanh <code>git log</code> (nếu repo chỉ nằm nội bộ không có API)</span>
+          <textarea
+            id="projectManualGitLogInput"
+            class="textarea"
+            rows="3"
+            placeholder="Chạy trên máy: git log --since='7 days ago' --oneline -n 30 rồi dán vào đây"
+          ></textarea>
+        </label>
+
+        <label class="field mt-12">
+          <span>Email / Tên Git riêng cho dự án này (để trống = dùng mặc định)</span>
+          <input
+            type="text"
+            id="projectGitAuthorInput"
+            class="input"
+            placeholder="VD: tenban@company.com"
+          />
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-danger-ghost hidden" id="btnDeleteProject">
+          Xóa dự án
+        </button>
+        <div class="spacer"></div>
+        <button type="button" class="btn btn-ghost" id="btnCancelProjectModal">Hủy</button>
+        <button type="button" class="btn btn-primary" id="btnSaveProject">Lưu dự án</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div class="toast hidden" id="toast"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

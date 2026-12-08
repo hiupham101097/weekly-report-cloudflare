@@ -1,5 +1,5 @@
-const CACHE_NAME = 'weekly-report-cf-v1';
-const SHELL_FILES = ['/', '/index.html', '/styles.css', '/app.js', '/manifest.json', '/icon.svg'];
+const CACHE_NAME = 'weekly-report-cf-v2';
+const SHELL_FILES = ['/', '/index.html', '/styles.css', '/app.js', '/browserAi.js', '/manifest.json', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

@@ -70,9 +70,8 @@ Mặc định web đã chạy ngay lập tức (dữ liệu lưu trên `localSto
 3. Redeploy 1 lần (hoặc đợi lần push kế tiếp). Khi mở web, mục **☁️ Đồng bộ đa thiết bị** trong tab **Cài đặt** sẽ tự động hiện lên — mỗi người chỉ cần đặt 1 **Mã đồng bộ riêng** trên cả máy tính và điện thoại là dữ liệu tự đồng bộ!
 
 ### 2. Gắn sẵn Gemini API Key dùng chung (Tùy chọn)
-- Nếu muốn mọi người mở web dùng được AI ngay mà không cần tự nhập key:
-  - Vào Pages Project → **Settings → Variables and Secrets** → thêm Secret tên `GEMINI_API_KEY` (dán key từ `aistudio.google.com/apikey`).
-- Nếu **không gắn**: mỗi người tự dán Gemini API Key miễn phí của riêng họ trong tab **⚙️ Cài đặt** (key chỉ lưu trên trình duyệt cá nhân của họ).
+- **Khuyên dùng (tránh lỗi chặn vùng địa lý Hồng Kông của Cloudflare Edge)**: Để trống `GEMINI_API_KEY` trên Cloudflare và để mỗi người tự dán Gemini API Key miễn phí của riêng họ trong tab **⚙️ Cài đặt**. Khi dùng key cá nhân, **trình duyệt ở Việt Nam sẽ gọi thẳng tới Google Gemini API** (không đi qua máy chủ Hồng Kông của Cloudflare nên không bao giờ bị lỗi `User location is not supported for the API use`).
+- Nếu vẫn muốn gắn `GEMINI_API_KEY` dùng chung ở **Settings → Variables and Secrets**, lưu ý rằng ở châu Á, Cloudflare Pages Free đôi khi định tuyến Function qua PoP Hồng Kông (nơi Google chặn Gemini API); khi đó nên bật thêm **Cloudflare AI Gateway** hoặc **Workers Smart Placement**.
 
 ### 3. Bảo vệ truy cập nội bộ (Khuyên dùng)
 - Vào **Cloudflare Zero Trust → Access → Applications → Add an application → Self-hosted** → chọn domain `*.pages.dev` hoặc custom domain của bạn → cho phép đăng nhập bằng email công ty (OTP qua email, miễn phí tới 50 user).

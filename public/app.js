@@ -1,3 +1,10 @@
+import {
+  listGeminiModelsDirect,
+  matchProjectsForQuestion,
+  generateQuickReplyDirect,
+  generateWeeklyReportDirect,
+} from '/browserAi.js';
+
 const STATE_STORAGE_KEY = 'weekly_report_cf_state_v1';
 const SECRETS_STORAGE_KEY = 'weekly_report_cf_secrets_v1';
 
@@ -327,10 +334,13 @@ async function refreshAvailableModels(silent = false) {
   const btn = $('btnRefreshModels');
   if (btn) btn.disabled = true;
   try {
-    const res = await api('/api/models', {
-      method: 'POST',
-      body: JSON.stringify({ apiKey: appState.secrets.geminiApiKey }),
-    });
+    const personalKey = appState.secrets.geminiApiKey.trim();
+    const res = personalKey
+      ? await listGeminiModelsDirect(personalKey)
+      : await api('/api/models', {
+          method: 'POST',
+          body: JSON.stringify({}),
+        });
     if (res.ok && res.modelOptions?.length) {
       appState.modelOptions = res.modelOptions;
       renderTopbarAndSettings();
@@ -343,6 +353,44 @@ async function refreshAvailableModels(silent = false) {
   } finally {
     if (btn) btn.disabled = false;
   }
+}
+
+async function scanProjectsForClient(targetProjects, sinceDate) {
+  return Promise.all(
+    targetProjects.map(async (p) => {
+      if (!p.repos?.length) {
+        return {
+          projectId: p.id,
+          displayName: p.displayName,
+          totalCommits: 0,
+          repos: [],
+          manualGitLog: String(p.manualGitLog || '').trim(),
+        };
+      }
+      try {
+        const res = await api('/api/scan-repos', {
+          method: 'POST',
+          body: JSON.stringify({
+            project: p,
+            sinceDate,
+            filterByMyGitAuthor: Boolean(appState.data.settings.filterByMyGitAuthor),
+            defaultGitAuthor: appState.data.settings.defaultGitAuthor || '',
+            githubToken: appState.secrets.githubToken || '',
+            gitlabToken: appState.secrets.gitlabToken || '',
+          }),
+        });
+        return res.scan;
+      } catch {
+        return {
+          projectId: p.id,
+          displayName: p.displayName,
+          totalCommits: 0,
+          repos: [],
+          manualGitLog: String(p.manualGitLog || '').trim(),
+        };
+      }
+    }),
+  );
 }
 
 function renderQuickProjectSelector() {
@@ -771,19 +819,52 @@ function bindEvents() {
     btn.disabled = true;
     btn.textContent = '⏳ Đang tổng hợp note & git...';
     try {
-      const res = await api('/api/generate/quick-reply', {
-        method: 'POST',
-        body: JSON.stringify({
+      const personalKey = appState.secrets.geminiApiKey.trim();
+      const useBrowserDirect = Boolean(personalKey || !appState.serverInfo.hasServerGeminiKey);
+      let res;
+
+      if (useBrowserDirect) {
+        const allProjects = appState.data.projects || [];
+        const selectedId = $('quickProjectSelect').value;
+        let targetProjects = [];
+        if (selectedId && selectedId !== 'auto') {
+          const found = allProjects.find((p) => p.id === selectedId);
+          if (found) targetProjects = [found];
+        } else {
+          const { matched } = matchProjectsForQuestion(question, allProjects);
+          targetProjects =
+            matched.length > 0 ? matched.slice(0, 2) : allProjects.filter((p) => p.active !== false);
+        }
+        const sinceDate = new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10);
+        const scans = await scanProjectsForClient(targetProjects, sinceDate);
+        const result = await generateQuickReplyDirect({
           question,
-          projectId: $('quickProjectSelect').value,
           styleModifier: appState.quickModifier,
-          projects: appState.data.projects,
           settings: appState.data.settings,
-          apiKey: appState.secrets.geminiApiKey,
-          githubToken: appState.secrets.githubToken,
-          gitlabToken: appState.secrets.gitlabToken,
-        }),
-      });
+          projects: targetProjects,
+          scans,
+          apiKey: personalKey,
+        });
+        res = {
+          ok: true,
+          result,
+          scannedProjects: targetProjects.map((p) => ({ id: p.id, displayName: p.displayName })),
+          scans,
+        };
+      } else {
+        res = await api('/api/generate/quick-reply', {
+          method: 'POST',
+          body: JSON.stringify({
+            question,
+            projectId: $('quickProjectSelect').value,
+            styleModifier: appState.quickModifier,
+            projects: appState.data.projects,
+            settings: appState.data.settings,
+            githubToken: appState.secrets.githubToken,
+            gitlabToken: appState.secrets.gitlabToken,
+          }),
+        });
+      }
       appState.lastQuickResult = res;
       const r = res.result;
 
@@ -893,20 +974,46 @@ function bindEvents() {
     btn.disabled = true;
     btn.textContent = '⏳ Đang quét git & tổng hợp tuần...';
     try {
-      const res = await api('/api/generate/weekly-report', {
-        method: 'POST',
-        body: JSON.stringify({
-          projectIds: ids,
-          projects: appState.data.projects,
+      const personalKey = appState.secrets.geminiApiKey.trim();
+      const useBrowserDirect = Boolean(personalKey || !appState.serverInfo.hasServerGeminiKey);
+      let res;
+
+      if (useBrowserDirect) {
+        const idSet = new Set(ids);
+        const targetProjects = (appState.data.projects || []).filter((p) => idSet.has(p.id));
+        const lastReport = appState.data.reports[0] || null;
+        const periodFrom =
+          $('weeklySinceDate').value ||
+          lastReport?.periodTo ||
+          new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+        const periodTo = new Date().toISOString().slice(0, 10);
+        const scans = await scanProjectsForClient(targetProjects, periodFrom);
+        const result = await generateWeeklyReportDirect({
           settings: appState.data.settings,
-          lastReport: appState.data.reports[0] || null,
-          sinceDate: $('weeklySinceDate').value,
+          projects: targetProjects,
+          scans,
+          lastReport,
           extraContext: $('weeklyExtraContext').value.trim(),
-          apiKey: appState.secrets.geminiApiKey,
-          githubToken: appState.secrets.githubToken,
-          gitlabToken: appState.secrets.gitlabToken,
-        }),
-      });
+          periodFrom,
+          periodTo,
+          apiKey: personalKey,
+        });
+        res = { ok: true, periodFrom, periodTo, result, scans };
+      } else {
+        res = await api('/api/generate/weekly-report', {
+          method: 'POST',
+          body: JSON.stringify({
+            projectIds: ids,
+            projects: appState.data.projects,
+            settings: appState.data.settings,
+            lastReport: appState.data.reports[0] || null,
+            sinceDate: $('weeklySinceDate').value,
+            extraContext: $('weeklyExtraContext').value.trim(),
+            githubToken: appState.secrets.githubToken,
+            gitlabToken: appState.secrets.gitlabToken,
+          }),
+        });
+      }
       appState.lastWeeklyResult = res;
       appState.lastWeeklyPeriod = { from: res.periodFrom, to: res.periodTo };
       const r = res.result;
@@ -1131,10 +1238,7 @@ function bindEvents() {
         return;
       }
 
-      const test = await api('/api/models', {
-        method: 'POST',
-        body: JSON.stringify({ apiKey: key }),
-      });
+      const test = await listGeminiModelsDirect(key);
       if (!test.ok) {
         showToast(test.error || 'API Key không hợp lệ.', 4000);
         return;
